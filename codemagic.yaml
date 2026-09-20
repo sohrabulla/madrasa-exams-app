@@ -11,7 +11,7 @@ workflows:
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.madrasa .
           fi
-          sed -i 's/android:label="madrasa_exams"/android:label="امتحانات و پرچہ"/' android/app/src/main/AndroidManifest.xml
+          python3 -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); p.write_text(p.read_text().replace('android:label=\"madrasa_exams\"', 'android:label=\"امتحانات و پرچہ\"'))"
       - name: Get packages
         script: flutter pub get
       - name: Build release APK
