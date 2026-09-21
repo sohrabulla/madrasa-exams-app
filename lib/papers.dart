@@ -17,7 +17,89 @@ const paperFonts=<String,String>{
 };
 
 class PapersPage extends StatefulWidget{const PapersPage({super.key});@override State<PapersPage> createState()=>_PapersPageState();}
-class _PapersPageState extends State<PapersPage>{List<Map<String,dynamic>> rows=[];@override void initState(){super.initState();load();}Future<void> load()async{rows=await ExamDb.instance.papers();if(mounted)setState((){});}@override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('سوالیہ پرچے')),floatingActionButton:FloatingActionButton.extended(onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PaperForm()));load();},icon:const Icon(Icons.add),label:const Text('نیا پرچہ')),body:rows.isEmpty?const Center(child:Text('کوئی سوالیہ پرچہ موجود نہیں۔')):ListView.builder(padding:const EdgeInsets.all(10),itemCount:rows.length,itemBuilder:(_,i){final x=rows[i];return Card(child:ListTile(onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PaperForm(row:x))),title:Text('${x['title']}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),subtitle:Text('${x['academic_year']} — ${x['exam_date']}'),trailing:PopupMenuButton<String>(onSelected:(a)async{if(a=='edit')await Navigator.push(context,MaterialPageRoute(builder:(_)=>PaperForm(row:x)));if(a=='pdf')await PaperExporter.pdf(x);if(a=='word')await PaperExporter.word(x);if(a=='delete'){final db=await ExamDb.instance.database;await db.delete('papers',where:'uuid=?',whereArgs:[x['uuid']]);}load();},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('ترمیم')),PopupMenuItem(value:'pdf',child:Text('PDF / WhatsApp')),PopupMenuItem(value:'word',child:Text('Word / WhatsApp')),PopupMenuItem(value:'delete',child:Text('حذف'))])));}))));}
+class _PapersPageState extends State<PapersPage> {
+  List<Map<String, dynamic>> rows = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    rows = await ExamDb.instance.papers();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('سوالیہ پرچے')),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () async {
+              await Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const PaperForm()));
+              await load();
+            },
+            icon: const Icon(Icons.add),
+            label: const Text('نیا پرچہ'),
+          ),
+          body: rows.isEmpty
+              ? const Center(child: Text('کوئی سوالیہ پرچہ موجود نہیں۔'))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(10),
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) {
+                    final x = rows[i];
+                    return Card(
+                      child: ListTile(
+                        onTap: () async {
+                          await Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => PaperForm(row: x)));
+                          await load();
+                        },
+                        title: Text('${x['title']}',
+                            style: const TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.bold)),
+                        subtitle:
+                            Text('${x['academic_year']} — ${x['exam_date']}'),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (action) async {
+                            if (action == 'edit') {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => PaperForm(row: x)),
+                              );
+                            }
+                            if (action == 'pdf') await PaperExporter.pdf(x);
+                            if (action == 'word') await PaperExporter.word(x);
+                            if (action == 'delete') {
+                              final db = await ExamDb.instance.database;
+                              await db.delete('papers',
+                                  where: 'uuid=?', whereArgs: [x['uuid']]);
+                            }
+                            await load();
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                                value: 'edit', child: Text('ترمیم')),
+                            PopupMenuItem(
+                                value: 'pdf', child: Text('PDF / WhatsApp')),
+                            PopupMenuItem(
+                                value: 'word', child: Text('Word / WhatsApp')),
+                            PopupMenuItem(
+                                value: 'delete', child: Text('حذف')),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      );
+}
 
 class SectionDraft{
   final title=TextEditingController(),instruction=TextEditingController();
