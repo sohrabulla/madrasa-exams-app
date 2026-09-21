@@ -63,7 +63,7 @@ class Dashboard extends StatelessWidget {
               tile(context, 'امتحانات', 'نیا امتحان اور نمبرات', Icons.assignment,
                   const Color(0xffef6c00), const ExamsPage()),
               tile(context, 'نتائج', 'سال، امتحان اور درجہ', Icons.analytics,
-                  const Color(0xff7b1fa2), const ResultsPage()),
+                  const Color(0xff7b1fa2), ResultsPage()),
               tile(context, 'سوالیہ پرچے', 'پرچہ تیار کریں', Icons.description,
                   const Color(0xffad1457), const PapersPage()),
               tile(context, 'ترتیبات و بیک اپ', 'مدرسہ اور حفاظت', Icons.settings,
