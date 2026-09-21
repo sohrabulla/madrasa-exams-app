@@ -1,3 +1,9 @@
+/*
+ * سوالیہ پرچہ ماڈیول کا مکمل نیا قابل ترتیب ورژن paper_builder.dart میں ہے۔
+ * یہ export پرانی imports کو برقرار رکھتا ہے۔
+ */
+export 'paper_builder.dart';
+/*
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
@@ -160,3 +166,4 @@ class LegacyPaperExporter{
   static String para(String text,{bool bold=false,int size=28})=>'<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rtl/><w:sz w:val="$size"/>${bold?'<w:b/>':''}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>';
   static Future<void> word(Map<String,dynamic>x)async{final body=StringBuffer();for(final line in(await header(x)).split('\n')){body.write(para(line,bold:true,size:32));}body.write('<w:p><w:r><w:br/></w:r></w:p>');for(final s in sections(x)){body.write(para('${s['title']}',bold:true,size:((s['size']as num?)?.toInt()??16)*2));if('${s['instruction']??''}'.isNotEmpty)body.write(para('${s['instruction']}',size:26));final qs=s['questions'] as List? ?? const [];for(var i=0;i<qs.length;i++){final q=Map<String,dynamic>.from(qs[i]as Map);body.write(para('${i+1}۔ ${q['text']}                         (${q['marks']})',size:((s['size']as num?)?.toInt()??16)*2));}}final document='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.toString()}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:right="900" w:bottom="900" w:left="900"/></w:sectPr></w:body></w:document>';const types='<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';const rels='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';final a=Archive();void add(String n,String v){final b=utf8.encode(v);a.addFile(ArchiveFile(n,b.length,b));}add('[Content_Types].xml',types);add('_rels/.rels',rels);add('word/document.xml',document);final bytes=ZipEncoder().encode(a);if(bytes==null)throw Exception('Word فائل تیار نہیں ہوئی');final file=File('${Directory.systemTemp.path}/Question_Paper_${DateTime.now().millisecondsSinceEpoch}.docx');await file.writeAsBytes(bytes);await Share.shareXFiles([XFile(file.path)],subject:'سوالیہ پرچہ',text:'سوالیہ پرچہ Word فائل');}
 }
+*/

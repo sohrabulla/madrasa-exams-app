@@ -13,7 +13,7 @@ class ExamDb {
   Database? _db;
   Future<Database> get database async => _db ??= await openDatabase(
         p.join(await getDatabasesPath(), 'madrasa_exams.db'),
-        version: 2,
+        version: 3,
         onCreate: (db, _) async {
           await db.execute('''CREATE TABLE settings(
             setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL DEFAULT '')''');
@@ -51,6 +51,8 @@ class ExamDb {
             grade_uuid TEXT DEFAULT '', subject_uuid TEXT DEFAULT '',
             exam_date TEXT DEFAULT '', duration TEXT DEFAULT '', total_marks TEXT DEFAULT '',
             pattern TEXT NOT NULL DEFAULT 'current',
+            layout_json TEXT NOT NULL DEFAULT '[]', instructions TEXT DEFAULT '',
+            closing_text TEXT DEFAULT 'وفقکم اللہ',
             sections_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL)''');
           await db.execute('CREATE INDEX idx_students_grade ON students(grade_uuid,status)');
@@ -60,6 +62,14 @@ class ExamDb {
           if (oldVersion < 2) {
             await db.execute(
                 "ALTER TABLE papers ADD COLUMN pattern TEXT NOT NULL DEFAULT 'current'");
+          }
+          if (oldVersion < 3) {
+            await db.execute(
+                "ALTER TABLE papers ADD COLUMN layout_json TEXT NOT NULL DEFAULT '[]'");
+            await db.execute(
+                "ALTER TABLE papers ADD COLUMN instructions TEXT DEFAULT ''");
+            await db.execute(
+                "ALTER TABLE papers ADD COLUMN closing_text TEXT DEFAULT 'وفقکم اللہ'");
           }
         },
       );
