@@ -11,9 +11,45 @@ workflows:
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.madrasa .
           fi
-          python3 -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); p.write_text(p.read_text().replace('android:label=\"madrasa_exams\"', 'android:label=\"امتحانات و پرچہ\"'))"
+          python3 <<'PY'
+          from pathlib import Path
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text()
+          text = text.replace('android:label="madrasa_exams"',
+                              'android:label="امتحانات و پرچہ"')
+          manifest.write_text(text)
+
+          for name in ('android/app/build.gradle.kts', 'android/app/build.gradle'):
+              file = Path(name)
+              if not file.exists():
+                  continue
+              text = file.read_text()
+              text = text.replace('compileSdk = flutter.compileSdkVersion',
+                                  'compileSdk = 36')
+              text = text.replace('compileSdkVersion flutter.compileSdkVersion',
+                                  'compileSdkVersion 36')
+              file.write_text(text)
+          PY
       - name: Get packages
-        script: flutter pub get
+        script: |
+          flutter pub get
+          # بعض Flutter plugins ابھی android-34 پر بند ہیں، جبکہ نئی
+          # flutter_plugin_android_lifecycle کو API 36 درکار ہے۔
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+
+          cache = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          if cache.exists():
+              for file in cache.glob('*/android/build.gradle*'):
+                  text = file.read_text(errors='ignore')
+                  updated = re.sub(r'compileSdk\s*=\s*(?:34|35)',
+                                   'compileSdk = 36', text)
+                  updated = re.sub(r'compileSdkVersion\s+(?:34|35)',
+                                   'compileSdkVersion 36', updated)
+                  if updated != text:
+                      file.write_text(updated)
+          PY
       - name: Build release APK
         script: flutter build apk --release
     artifacts:
