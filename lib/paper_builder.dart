@@ -368,11 +368,12 @@ class PaperPreviewPage extends StatefulWidget {
 
 class _PaperPreviewPageState extends State<PaperPreviewPage> {
   bool busy = false;
+  final GlobalKey previewKey = GlobalKey();
   void message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   Future<void> export(bool pdf) async {
     setState(() => busy = true);
     try {
-      if (pdf) { await PaperExporter.pdf(widget.paper); } else { await PaperExporter.word(widget.paper); }
+      if (pdf) { await PaperExporter.pdf(widget.paper, previewKey: previewKey); } else { await PaperExporter.word(widget.paper); }
     } catch (error) { if (mounted) message('${pdf ? 'PDF' : 'Word فائل'} تیار نہیں ہوئی: $error'); }
     finally { if (mounted) setState(() => busy = false); }
   }
@@ -384,15 +385,21 @@ class _PaperPreviewPageState extends State<PaperPreviewPage> {
         if (mounted) Navigator.pop(context);
       }),
     ]),
-    body: busy ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(12), children: [
+    body: ListView(padding: const EdgeInsets.all(12), children: [
       FutureBuilder<Widget>(future: PaperExporter.flutterPreview(widget.paper),
-        builder: (_, snap) => snap.hasData ? snap.data! : const Center(child: CircularProgressIndicator())),
+        builder: (_, snap) => snap.hasData
+            ? RepaintBoundary(key: previewKey, child: snap.data!)
+            : const Center(child: CircularProgressIndicator())),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: FilledButton.icon(onPressed: () => export(true), icon: const Icon(Icons.picture_as_pdf), label: const Text('PDF / WhatsApp'))),
+        Expanded(child: FilledButton.icon(onPressed: busy ? null : () => export(true), icon: const Icon(Icons.picture_as_pdf), label: const Text('PDF / WhatsApp'))),
         const SizedBox(width: 8),
-        Expanded(child: OutlinedButton.icon(onPressed: () => export(false), icon: const Icon(Icons.description), label: const Text('Word / WhatsApp'))),
+        Expanded(child: OutlinedButton.icon(onPressed: busy ? null : () => export(false), icon: const Icon(Icons.description), label: const Text('Word / WhatsApp'))),
       ]),
+      if (busy) const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: Center(child: CircularProgressIndicator()),
+      ),
     ]),
   ));
 }
