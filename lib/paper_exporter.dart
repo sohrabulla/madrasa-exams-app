@@ -429,41 +429,17 @@ class PaperExporter {
 
   static Future<Widget> flutterPreview(Map<String, dynamic> paper) async {
     final meta = await _meta(paper);
-    final fields = _layout(paper);
-    final questions = _questions(paper);
-    final pairedIds = {'year', 'date', 'grade', 'duration', 'subject', 'total'};
-    final regular = fields.where((x) =>
-        x['visible'] != false && !pairedIds.contains('${x['id']}'));
-    return Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(16), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...regular.map((x) => _previewText(x, meta)),
-        _previewPair(_visibleField(fields, 'year'),
-            _visibleField(fields, 'date'), meta),
-        _previewPair(_visibleField(fields, 'grade'),
-            _visibleField(fields, 'duration'), meta),
-        _previewPair(_visibleField(fields, 'subject'),
-            _visibleField(fields, 'total'), meta),
-        const Divider(color: Colors.black),
-        if ('${paper['instructions'] ?? ''}'.trim().isNotEmpty)
-          Text('ہدایات: ${paper['instructions']}', textAlign: TextAlign.right,
-              textDirection: TextDirection.rtl,
-              style: const TextStyle(color:Colors.black,fontSize:16,fontWeight:FontWeight.bold)),
-        ...questions.map((q) => Padding(padding: const EdgeInsets.symmetric(vertical:5), child: Row(
-          textDirection: TextDirection.rtl,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children:[
-            Expanded(child: Text('${q['text'] ?? ''}', textAlign: TextAlign.right,
-                textDirection: TextDirection.rtl,
-                style: TextStyle(color:Colors.black,fontSize:(q['size'] as num?)?.toDouble() ?? 16))),
-            if ('${q['marks'] ?? ''}'.trim().isNotEmpty)
-              Text('  (${q['marks']})', textDirection: TextDirection.rtl,
-                  style: const TextStyle(color:Colors.black)),
-          ]))),
-        if ('${paper['closing_text'] ?? ''}'.trim().isNotEmpty)
-          Text('${paper['closing_text']}', textAlign:TextAlign.center, style:const TextStyle(color:Colors.black,fontSize:16)),
-      ],
-    )));
+    final image = await _renderPaperImage(paper, meta);
+    // یہی عین تصویر PDF میں بھی استعمال ہوتی ہے، لہٰذا موبائل Preview اور
+    // PDF/WhatsApp فائل کی ترتیب، فاصلہ، RTL اور Alignment بالکل یکساں رہتے ہیں۔
+    return Card(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      child: AspectRatio(
+        aspectRatio: 1240 / 1754,
+        child: Image.memory(image, fit: BoxFit.contain),
+      ),
+    );
   }
 
   static Future<Map<String, pw.Font>> _loadFonts() async {
