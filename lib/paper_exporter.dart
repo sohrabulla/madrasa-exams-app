@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -429,15 +430,60 @@ class PaperExporter {
 
   static Future<Widget> flutterPreview(Map<String, dynamic> paper) async {
     final meta = await _meta(paper);
-    final image = await _renderPaperImage(paper, meta);
-    // یہی عین تصویر PDF میں بھی استعمال ہوتی ہے، لہٰذا موبائل Preview اور
-    // PDF/WhatsApp فائل کی ترتیب، فاصلہ، RTL اور Alignment بالکل یکساں رہتے ہیں۔
-    return Card(
+    final fields = _layout(paper);
+    final questions = _questions(paper);
+    final pairedIds = {'year', 'date', 'grade', 'duration', 'subject', 'total'};
+    final regular = fields.where((x) =>
+        x['visible'] != false && !pairedIds.contains('${x['id']}'));
+    return Container(
       color: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      child: AspectRatio(
-        aspectRatio: 1240 / 1754,
-        child: Image.memory(image, fit: BoxFit.contain),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...regular.map((x) => _previewText(x, meta)),
+          _previewPair(_visibleField(fields, 'year'),
+              _visibleField(fields, 'date'), meta),
+          _previewPair(_visibleField(fields, 'grade'),
+              _visibleField(fields, 'duration'), meta),
+          _previewPair(_visibleField(fields, 'subject'),
+              _visibleField(fields, 'total'), meta),
+          const Divider(color: Colors.black),
+          if ('${paper['instructions'] ?? ''}'.trim().isNotEmpty)
+            Text('ہدایات: ${paper['instructions']}',
+                textAlign: TextAlign.right,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(
+                    color: Colors.black,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold)),
+          ...questions.map((q) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                  textDirection: TextDirection.rtl,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                        child: Text('${q['text'] ?? ''}',
+                            textAlign: TextAlign.right,
+                            textDirection: TextDirection.rtl,
+                            style: TextStyle(
+                                color: Colors.black,
+                                fontFamily:
+                                    '${q['font'] ?? 'Jameel Noori Nastaleeq'}',
+                                fontSize:
+                                    (q['size'] as num?)?.toDouble() ?? 16))),
+                    if ('${q['marks'] ?? ''}'.trim().isNotEmpty)
+                      Text('  (${q['marks']})',
+                          textDirection: TextDirection.rtl,
+                          style: const TextStyle(color: Colors.black)),
+                  ]))),
+          if ('${paper['closing_text'] ?? ''}'.trim().isNotEmpty)
+            Text('${paper['closing_text']}',
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(color: Colors.black, fontSize: 16)),
+        ],
       ),
     );
   }
@@ -453,9 +499,21 @@ class PaperExporter {
     return result;
   }
 
-  static Future<void> pdf(Map<String, dynamic> paper) async {
-    final meta = await _meta(paper);
-    final pageImage = await _renderPaperImage(paper, meta);
+  static Future<void> pdf(Map<String, dynamic> paper,
+      {GlobalKey? previewKey}) async {
+    Uint8List pageImage;
+    final boundary = previewKey?.currentContext?.findRenderObject();
+    if (boundary is RenderRepaintBoundary) {
+      await WidgetsBinding.instance.endOfFrame;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (data == null) throw Exception('موبائل Preview کی تصویر تیار نہیں ہوئی۔');
+      pageImage = data.buffer.asUint8List();
+    } else {
+      final meta = await _meta(paper);
+      pageImage = await _renderPaperImage(paper, meta);
+    }
     final document = pw.Document();
     document.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,
