@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
@@ -375,25 +377,88 @@ class PaperExporter {
   static pw.TextAlign _pdfAlign(String value) => value == 'left'
       ? pw.TextAlign.left : value == 'center' ? pw.TextAlign.center : pw.TextAlign.right;
 
+  static Map<String, dynamic>? _visibleField(
+      List<Map<String, dynamic>> fields, String id) {
+    for (final field in fields) {
+      if ('${field['id']}' == id && field['visible'] != false) return field;
+    }
+    return null;
+  }
+
+  static Widget _previewText(
+      Map<String, dynamic> field, Map<String, String> meta) {
+    return Text(
+      _fieldText(field, meta),
+      textAlign: _flutterAlign('${field['align'] ?? 'right'}'),
+      textDirection: TextDirection.rtl,
+      style: TextStyle(
+        color: Colors.black,
+        fontSize: (field['size'] as num?)?.toDouble() ?? 13,
+        fontWeight: '${field['id']}' == 'madrasa' ||
+                '${field['id']}' == 'title'
+            ? FontWeight.bold
+            : FontWeight.normal,
+      ),
+    );
+  }
+
+  static Widget _previewPair(
+      Map<String, dynamic>? right,
+      Map<String, dynamic>? left,
+      Map<String, String> meta) {
+    if (right == null && left == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(
+        textDirection: TextDirection.rtl,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+              child: right == null
+                  ? const SizedBox.shrink()
+                  : _previewText({...right, 'align': 'right'}, meta)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: left == null
+                  ? const SizedBox.shrink()
+                  : _previewText({...left, 'align': 'left'}, meta)),
+        ],
+      ),
+    );
+  }
+
   static Future<Widget> flutterPreview(Map<String, dynamic> paper) async {
     final meta = await _meta(paper);
-    final fields = _layout(paper).where((x) => x['visible'] != false);
+    final fields = _layout(paper);
     final questions = _questions(paper);
+    final pairedIds = {'year', 'date', 'grade', 'duration', 'subject', 'total'};
+    final regular = fields.where((x) =>
+        x['visible'] != false && !pairedIds.contains('${x['id']}'));
     return Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(16), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ...fields.map((x) => Text(_fieldText(x, meta),
-          textAlign: _flutterAlign('${x['align'] ?? 'right'}'),
-          style: TextStyle(color: Colors.black, fontSize:(x['size'] as num?)?.toDouble() ?? 13,
-            fontWeight: '${x['id']}' == 'madrasa' || '${x['id']}' == 'title' ? FontWeight.bold : FontWeight.normal))),
+        ...regular.map((x) => _previewText(x, meta)),
+        _previewPair(_visibleField(fields, 'year'),
+            _visibleField(fields, 'date'), meta),
+        _previewPair(_visibleField(fields, 'grade'),
+            _visibleField(fields, 'duration'), meta),
+        _previewPair(_visibleField(fields, 'subject'),
+            _visibleField(fields, 'total'), meta),
         const Divider(color: Colors.black),
         if ('${paper['instructions'] ?? ''}'.trim().isNotEmpty)
-          Text('ہدایات: ${paper['instructions']}', style: const TextStyle(color:Colors.black,fontSize:16,fontWeight:FontWeight.bold)),
+          Text('ہدایات: ${paper['instructions']}', textAlign: TextAlign.right,
+              textDirection: TextDirection.rtl,
+              style: const TextStyle(color:Colors.black,fontSize:16,fontWeight:FontWeight.bold)),
         ...questions.map((q) => Padding(padding: const EdgeInsets.symmetric(vertical:5), child: Row(
+          textDirection: TextDirection.rtl,
           crossAxisAlignment: CrossAxisAlignment.start,
           children:[
-            if ('${q['marks'] ?? ''}'.trim().isNotEmpty) Text('(${q['marks']})  ', style: const TextStyle(color:Colors.black)),
-            Expanded(child: Text('${q['text'] ?? ''}', style: TextStyle(color:Colors.black,fontSize:(q['size'] as num?)?.toDouble() ?? 16))),
+            Expanded(child: Text('${q['text'] ?? ''}', textAlign: TextAlign.right,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(color:Colors.black,fontSize:(q['size'] as num?)?.toDouble() ?? 16))),
+            if ('${q['marks'] ?? ''}'.trim().isNotEmpty)
+              Text('  (${q['marks']})', textDirection: TextDirection.rtl,
+                  style: const TextStyle(color:Colors.black)),
           ]))),
         if ('${paper['closing_text'] ?? ''}'.trim().isNotEmpty)
           Text('${paper['closing_text']}', textAlign:TextAlign.center, style:const TextStyle(color:Colors.black,fontSize:16)),
@@ -413,44 +478,154 @@ class PaperExporter {
   }
 
   static Future<void> pdf(Map<String, dynamic> paper) async {
-    final fonts = await _loadFonts();
-    final base = fonts['Jameel Noori Nastaleeq']!;
     final meta = await _meta(paper);
-    final fields = _layout(paper).where((x) => x['visible'] != false).toList();
-    final questions = _questions(paper);
+    final pageImage = await _renderPaperImage(paper, meta);
     final document = pw.Document();
-    document.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4, margin: const pw.EdgeInsets.fromLTRB(28,22,28,24),
-      textDirection: pw.TextDirection.rtl,
-      build: (_) => [
-        ...fields.map((x) => pw.Text(_fieldText(x, meta),
-          textAlign:_pdfAlign('${x['align'] ?? 'right'}'),
-          style:pw.TextStyle(font:base,fontSize:(x['size'] as num?)?.toDouble() ?? 13,
-            fontWeight:'${x['id']}' == 'madrasa' || '${x['id']}' == 'title' ? pw.FontWeight.bold : pw.FontWeight.normal))),
-        pw.Divider(color:PdfColors.black),
-        if ('${paper['instructions'] ?? ''}'.trim().isNotEmpty)
-          pw.Text('ہدایات: ${paper['instructions']}', textAlign:pw.TextAlign.right,
-            style:pw.TextStyle(font:base,fontSize:15,fontWeight:pw.FontWeight.bold)),
-        ...questions.map((q) {
-          final selected = fonts['${q['font']}'] ?? base;
-          final marks = '${q['marks'] ?? ''}'.trim();
-          return pw.Padding(padding:const pw.EdgeInsets.symmetric(vertical:4), child:pw.Row(
-            crossAxisAlignment:pw.CrossAxisAlignment.start, children:[
-              if (marks.isNotEmpty) pw.Text('($marks)  ',style:pw.TextStyle(font:base,fontSize:13)),
-              pw.Expanded(child:pw.Text('${q['text'] ?? ''}',textAlign:pw.TextAlign.right,
-                style:pw.TextStyle(font:selected,fontSize:(q['size'] as num?)?.toDouble() ?? 16))),
-            ]));
-        }),
-        if ('${paper['closing_text'] ?? ''}'.trim().isNotEmpty)
-          pw.Text('${paper['closing_text']}',textAlign:pw.TextAlign.center,style:pw.TextStyle(font:base,fontSize:14)),
-      ],
+    document.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: pw.EdgeInsets.zero,
+      build: (_) => pw.Image(pw.MemoryImage(pageImage), fit: pw.BoxFit.contain),
     ));
     final bytes = await document.save();
     if (bytes.isEmpty) throw Exception('PDF خالی تیار ہوئی۔');
     final file = File('${Directory.systemTemp.path}/${_name(paper,'pdf')}');
     await file.writeAsBytes(bytes,flush:true);
     if (!await file.exists() || await file.length() < 10) throw Exception('PDF محفوظ نہیں ہوئی۔');
-    await Share.shareXFiles([XFile(file.path)],subject:'${paper['title'] ?? 'سوالیہ پرچہ'}');
+    await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'application/pdf')],
+        subject:'${paper['title'] ?? 'سوالیہ پرچہ'}');
+  }
+
+  static Future<Uint8List> _renderPaperImage(
+      Map<String, dynamic> paper, Map<String, String> meta) async {
+    const width = 1240.0;
+    const height = 1754.0;
+    const margin = 68.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width, height),
+        Paint()..color = Colors.white);
+    var y = 58.0;
+
+    double draw(String text, Rect box,
+        {double size = 31,
+        TextAlign align = TextAlign.right,
+        bool bold = false,
+        String family = 'Jameel Noori Nastaleeq',
+        int maxLines = 5}) {
+      if (text.trim().isEmpty) return 0;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: Colors.black,
+            fontFamily: family,
+            fontSize: size,
+            height: 1.45,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        textAlign: align,
+        textDirection: TextDirection.rtl,
+        maxLines: maxLines,
+        ellipsis: maxLines == 1 ? '…' : null,
+      )..layout(maxWidth: box.width);
+      painter.paint(canvas, Offset(box.left, box.top));
+      return painter.height;
+    }
+
+    TextAlign alignOf(Map<String, dynamic> item) {
+      final value = '${item['align'] ?? 'right'}';
+      return value == 'left'
+          ? TextAlign.left
+          : value == 'center'
+              ? TextAlign.center
+              : TextAlign.right;
+    }
+
+    final fields = _layout(paper);
+    final pairedIds = {'year', 'date', 'grade', 'duration', 'subject', 'total'};
+    for (final field in fields.where((x) =>
+        x['visible'] != false && !pairedIds.contains('${x['id']}'))) {
+      final size = ((field['size'] as num?)?.toDouble() ?? 13) * 2.35;
+      final h = draw(_fieldText(field, meta),
+          Rect.fromLTWH(margin, y, width - margin * 2, 130),
+          size: size,
+          align: alignOf(field),
+          bold: '${field['id']}' == 'madrasa' || '${field['id']}' == 'title',
+          maxLines: 2);
+      y += h + 4;
+    }
+
+    void pair(String rightId, String leftId) {
+      final right = _visibleField(fields, rightId);
+      final left = _visibleField(fields, leftId);
+      if (right == null && left == null) return;
+      final gap = 28.0;
+      final cellWidth = (width - margin * 2 - gap) / 2;
+      var rowHeight = 0.0;
+      if (right != null) {
+        rowHeight = draw(_fieldText(right, meta),
+            Rect.fromLTWH(width / 2 + gap / 2, y, cellWidth, 90),
+            size: ((right['size'] as num?)?.toDouble() ?? 13) * 2.35,
+            align: TextAlign.right,
+            maxLines: 1);
+      }
+      if (left != null) {
+        final h = draw(_fieldText(left, meta),
+            Rect.fromLTWH(margin, y, cellWidth, 90),
+            size: ((left['size'] as num?)?.toDouble() ?? 13) * 2.35,
+            align: TextAlign.left,
+            maxLines: 1);
+        if (h > rowHeight) rowHeight = h;
+      }
+      y += rowHeight + 2;
+    }
+
+    pair('year', 'date');
+    pair('grade', 'duration');
+    pair('subject', 'total');
+    y += 12;
+    canvas.drawLine(Offset(margin, y), Offset(width - margin, y),
+        Paint()..color = Colors.black..strokeWidth = 2);
+    y += 22;
+
+    final instruction = '${paper['instructions'] ?? ''}'.trim();
+    if (instruction.isNotEmpty) {
+      y += draw('ہدایات: $instruction',
+              Rect.fromLTWH(margin, y, width - margin * 2, 150),
+              size: 36, bold: true, maxLines: 3) +
+          8;
+    }
+    for (final question in _questions(paper)) {
+      if (y > height - 170) break;
+      final marks = '${question['marks'] ?? ''}'.trim();
+      final text = '${question['text'] ?? ''}'.trim();
+      final fontSize = ((question['size'] as num?)?.toDouble() ?? 16) * 2.25;
+      final marksWidth = marks.isEmpty ? 0.0 : 125.0;
+      final h = draw(text,
+          Rect.fromLTWH(margin + marksWidth, y,
+              width - margin * 2 - marksWidth, 240),
+          size: fontSize,
+          family: '${question['font'] ?? 'Jameel Noori Nastaleeq'}',
+          maxLines: 5);
+      if (marks.isNotEmpty) {
+        draw('($marks)', Rect.fromLTWH(margin, y, marksWidth - 8, 70),
+            size: 30, align: TextAlign.left, maxLines: 1);
+      }
+      y += h + 12;
+    }
+    final closing = '${paper['closing_text'] ?? ''}'.trim();
+    if (closing.isNotEmpty && y < height - 100) {
+      draw(closing, Rect.fromLTWH(margin, y + 10, width - margin * 2, 90),
+          size: 34, align: TextAlign.center, maxLines: 1);
+    }
+
+    final image = await recorder.endRecording().toImage(width.toInt(), height.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (data == null) throw Exception('پرچہ کی تصویر تیار نہیں ہوئی۔');
+    return data.buffer.asUint8List();
   }
 
   static String _name(Map<String,dynamic> paper,String extension) {
