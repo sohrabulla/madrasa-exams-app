@@ -162,6 +162,105 @@ class _ResultsPageState extends State<ResultsPage>{
   Future<void> loadExams()async{exams=await ExamDb.instance.exams(year:year.isEmpty?null:year,gradeUuid:grade.isEmpty?null:grade);if(!exams.any((x)=>'${x['uuid']}'==exam))exam=exams.isEmpty?'':'${exams.first['uuid']}';await loadResult();}
   Future<void> loadResult()async{if(exam.isEmpty){students=[];subjects=[];marks=[];}else{loading=true;final e=exams.firstWhere((x)=>'${x['uuid']}'==exam);students=await ExamDb.instance.examStudents(exam);subjects=ExamDb.instance.decodeSubjects(e['subjects_json']);marks=await ExamDb.instance.marks(exam);loading=false;}if(mounted)setState((){});}
   Map<String,dynamic> result(Map<String,dynamic> s){double got=0,total=0;bool absent=false,incomplete=false,failed=false;for(final sub in subjects){total+=(double.tryParse('${sub['total_marks']}')??0);final found=marks.where((m)=>'${m['student_uuid']}'=='${s['student_uuid']}'&&'${m['subject_uuid']}'=='${sub['uuid']}').toList();if(found.isEmpty){incomplete=true;continue;}final m=found.first;if('${m['status']}'=='absent'){absent=true;continue;}final score=double.tryParse('${m['score']}');if(score==null){incomplete=true;continue;}got+=score;if(score<(double.tryParse('${sub['pass_marks']}')??0))failed=true;}final status=absent?'غائب':incomplete?'نامکمل':failed?'ناکام':'کامیاب';return{'got':got,'total':total,'percent':total==0?0:got*100/total,'status':status};}
-  Future<void> sharePdf()async{if(exam.isEmpty)return;final e=exams.firstWhere((x)=>'${x['uuid']}'==exam);final font=pw.Font.ttf(await rootBundle.load('JameelNooriNastaleeqKasheeda.ttf'));final madrasa=await ExamDb.instance.setting('madrasa_name','مدرسہ');final doc=pw.Document();doc.addPage(pw.MultiPage(pageFormat:PdfPageFormat.a4,margin:const pw.EdgeInsets.all(25),theme:pw.ThemeData.withFont(base:font),build:(_)=>[pw.Directionality(textDirection:pw.TextDirection.rtl,child:pw.Column(children:[pw.Text(madrasa,style:pw.TextStyle(fontSize:20,fontWeight:pw.FontWeight.bold)),pw.Text('نتائج: ${e['name']} — ${e['academic_year']}',style:pw.TextStyle(fontSize:17,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:10),pw.TableHelper.fromTextArray(headers:['حیثیت','فیصد','حاصل','کل','والد','طالب علم','نمبر'],data:List.generate(students.length,(i){final s=students[i],r=result(s);return[r['status'],(r['percent'] as double).toStringAsFixed(1),r['got'],r['total'],s['father_name'],s['name'],i+1];}),headerStyle:pw.TextStyle(fontWeight:pw.FontWeight.bold),cellAlignment:pw.Alignment.center,border:pw.TableBorder.all())]))]));final file=File('${Directory.systemTemp.path}/Result_${DateTime.now().millisecondsSinceEpoch}.pdf');await file.writeAsBytes(await doc.save());await Share.shareXFiles([XFile(file.path)],text:'امتحانی نتیجہ');}
+  Future<void> sharePdf() async {
+    if (exam.isEmpty) return;
+    final e = exams.firstWhere((x) => '${x['uuid']}' == exam);
+    final urduFont = pw.Font.ttf(
+        await rootBundle.load('JameelNooriNastaleeqKasheeda.ttf'));
+    final madrasa =
+        await ExamDb.instance.setting('madrasa_name', 'مدرسہ');
+    final normalStyle = pw.TextStyle(font: urduFont, fontSize: 10);
+    final boldStyle = pw.TextStyle(
+        font: urduFont, fontSize: 11, fontWeight: pw.FontWeight.bold);
+
+    pw.Widget cell(String value, {bool heading = false}) => pw.Container(
+          alignment: pw.Alignment.center,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+          child: pw.Directionality(
+            textDirection: pw.TextDirection.rtl,
+            child: pw.Text(
+              value,
+              textAlign: pw.TextAlign.center,
+              style: heading ? boldStyle : normalStyle,
+            ),
+          ),
+        );
+
+    final tableRows = <pw.TableRow>[
+      pw.TableRow(
+        decoration: pw.BoxDecoration(color: PdfColor.fromInt(0xffe8f3ef)),
+        children: [
+          cell('حیثیت', heading: true),
+          cell('فیصد', heading: true),
+          cell('حاصل', heading: true),
+          cell('کل', heading: true),
+          cell('والد', heading: true),
+          cell('طالب علم', heading: true),
+          cell('نمبر', heading: true),
+        ],
+      ),
+      ...List.generate(students.length, (i) {
+        final s = students[i];
+        final r = result(s);
+        return pw.TableRow(children: [
+          cell('${r['status']}'),
+          cell((r['percent'] as double).toStringAsFixed(1)),
+          cell('${r['got']}'),
+          cell('${r['total']}'),
+          cell('${s['father_name'] ?? ''}'),
+          cell('${s['name'] ?? ''}'),
+          cell('${i + 1}'),
+        ]);
+      }),
+    ];
+
+    final doc = pw.Document();
+    doc.addPage(pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(25),
+        theme: pw.ThemeData.withFont(
+            base: urduFont,
+            bold: urduFont,
+            italic: urduFont,
+            boldItalic: urduFont),
+        build: (_) => [
+              pw.Directionality(
+                  textDirection: pw.TextDirection.rtl,
+                  child: pw.Column(children: [
+                    pw.Text(madrasa,
+                        textDirection: pw.TextDirection.rtl,
+                        style: pw.TextStyle(
+                            font: urduFont,
+                            fontSize: 20,
+                            fontWeight: pw.FontWeight.bold)),
+                    pw.Text(
+                        'نتائج: ${e['name']} — ${e['academic_year']}',
+                        textDirection: pw.TextDirection.rtl,
+                        style: pw.TextStyle(
+                            font: urduFont,
+                            fontSize: 17,
+                            fontWeight: pw.FontWeight.bold)),
+                    pw.SizedBox(height: 10),
+                    pw.Table(
+                        border: pw.TableBorder.all(),
+                        columnWidths: const {
+                          0: pw.FlexColumnWidth(1.0),
+                          1: pw.FlexColumnWidth(.8),
+                          2: pw.FlexColumnWidth(.8),
+                          3: pw.FlexColumnWidth(.7),
+                          4: pw.FlexColumnWidth(1.5),
+                          5: pw.FlexColumnWidth(1.7),
+                          6: pw.FlexColumnWidth(.55),
+                        },
+                        children: tableRows),
+                  ]))
+            ]));
+    final file = File(
+        '${Directory.systemTemp.path}/Result_${DateTime.now().millisecondsSinceEpoch}.pdf');
+    await file.writeAsBytes(await doc.save(), flush: true);
+    await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'application/pdf')],
+        text: 'امتحانی نتیجہ');
+  }
   @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('نتائج'),actions:[IconButton(onPressed:sharePdf,icon:const Icon(Icons.picture_as_pdf))]),body:Column(children:[Padding(padding:const EdgeInsets.all(10),child:Column(children:[Row(children:[Expanded(child:DropdownButtonFormField<String>(value:year.isEmpty?null:year,decoration:const InputDecoration(labelText:'تعلیمی سال'),items:years.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x){year=x??'';loadExams();})),const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:grade,decoration:const InputDecoration(labelText:'درجہ'),items:[const DropdownMenuItem(value:'',child:Text('تمام درجات')),...grades.map((x)=>DropdownMenuItem(value:'${x['uuid']}',child:Text('${x['name']}')))],onChanged:(x){grade=x??'';loadExams();}))]),const SizedBox(height:8),DropdownButtonFormField<String>(value:exam.isEmpty?null:exam,decoration:const InputDecoration(labelText:'امتحان'),items:exams.map((x)=>DropdownMenuItem(value:'${x['uuid']}',child:Text('${x['name']} — ${gradeName(grades,x['grade_uuid'])}'))).toList(),onChanged:(x){exam=x??'';loadResult();})])),Expanded(child:loading?const Center(child:CircularProgressIndicator()):students.isEmpty?const Center(child:Text('منتخب امتحان میں کوئی تاریخی طالب علم موجود نہیں۔')):ListView.builder(itemCount:students.length,itemBuilder:(_,i){final s=students[i],r=result(s);return Card(child:ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text('${s['name']}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),subtitle:Text('${s['father_name']}\nکل: ${r['total']}  حاصل: ${r['got']}  فیصد: ${(r['percent'] as double).toStringAsFixed(1)}'),isThreeLine:true,trailing:Text('${r['status']}',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:r['status']=='کامیاب'?Colors.green:r['status']=='غائب'?Colors.orange:Colors.red))));}))])));
 }
